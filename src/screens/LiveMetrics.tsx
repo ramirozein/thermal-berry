@@ -1,7 +1,9 @@
 import {Card, PageHeader} from "../components/ui";
 import {SystemMetricCards} from "../components/SystemMetricCards";
-import {currentFanSpeeds, currentTemperatures, useMetrics} from "../lib/metrics";
+import {currentFanSpeeds, currentTemperatures, useDesktopThermalHistory, useMetrics} from "../lib/metrics";
 import {formatTemp} from "../lib/utils";
+import {HISTORY_CAPACITY} from "../lib/constants";
+import {ThermalCharts} from "../components/ThermalCharts";
 
 const temperatureCards = [
     {id: "cpu", label: "CPU temperature"},
@@ -10,6 +12,7 @@ const temperatureCards = [
 
 export function LiveMetrics() {
     const {snapshot, now} = useMetrics();
+    const history = useDesktopThermalHistory();
     const temperatures = currentTemperatures(snapshot, now);
     const fans = currentFanSpeeds(snapshot, now);
     const hardware = snapshot?.hardwareModel;
@@ -46,5 +49,16 @@ export function LiveMetrics() {
                 </Card>
             )}
         </div>
+        <ThermalCharts
+            temperatureSeries={history.map(({timestampMs, temperature}) => ({timestampMs, value: temperature}))}
+            fanSeries={history.map(({timestampMs, rpm}) => ({timestampMs, value: rpm}))}
+            endMs={history[history.length - 1]?.timestampMs ?? 0}
+            spanSecs={HISTORY_CAPACITY * (snapshot?.intervalMs ?? 2000) / 1000}
+            unit={snapshot?.tempUnit ?? "celsius"}
+            temperatureUnavailable={!!snapshot && snapshot.temperatures.status !== "pending"
+                && snapshot.thermalZones?.status !== "pending"}
+            fanUnavailable={!!snapshot && snapshot.temperatures.status !== "pending"
+                && snapshot.fanSpeeds?.status !== "pending"}
+        />
     </div>;
 }

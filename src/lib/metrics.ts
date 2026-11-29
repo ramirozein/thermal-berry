@@ -2,6 +2,7 @@ import {useEffect, useState, useSyncExternalStore} from "react";
 import {invoke} from "@tauri-apps/api/core";
 import {listen, type UnlistenFn} from "@tauri-apps/api/event";
 import type {TempUnit} from "./ipc";
+import {HISTORY_CAPACITY} from "./constants";
 
 type Reading<T> = {
     value: T | null;
@@ -91,6 +92,62 @@ const {getSnapshot, subscribe} = createMetricsStore(
     () => invoke<MetricsSnapshot>("get_metrics_snapshot"),
 );
 const formatPercent = (percent: number) => `${Math.round(percent)}%`;
+
+type ThermalPoint = {timestampMs: number; temperature: number | null; rpm: number | null};
+let thermalHistory: ThermalPoint[] = [];
+const thermalSubscribers = new Set<() => void>();
+let recordingThermalHistory = false;
+let thermalTimer: ReturnType<typeof setTimeout> | undefined;
+let thermalInterval: number | undefined;
+
+export function thermalPoint(snapshot: MetricsSnapshot, timestampMs: number): ThermalPoint {
+    const temperatures = currentTemperatures(snapshot, timestampMs);
+    const fans = currentFanSpeeds(snapshot, timestampMs);
+    return {
+        timestampMs,
+        temperature: temperatures.length ? Math.max(...temperatures.map(({celsius}) => celsius)) : null,
+        rpm: fans.length ? fans.reduce((sum, {rpm}) => sum + rpm, 0) / fans.length : null,
+    };
+}
+
+function recordThermalHistory() {
+    const snapshot = getSnapshot();
+    const interval = snapshot?.intervalMs ?? 2000;
+    if (snapshot) {
+        const timestampMs = Date.now();
+        const last = thermalHistory[thermalHistory.length - 1];
+        if (last && timestampMs <= last.timestampMs) thermalHistory = [];
+        else if (last && timestampMs - last.timestampMs > interval * 2) {
+            thermalHistory = [...thermalHistory, {timestampMs: last.timestampMs + interval, temperature: null, rpm: null}];
+        }
+        thermalHistory = [...thermalHistory.slice(1 - HISTORY_CAPACITY), thermalPoint(snapshot, timestampMs)];
+        thermalSubscribers.forEach(notify => notify());
+    }
+    thermalTimer = setTimeout(recordThermalHistory, interval);
+}
+
+function subscribeThermalHistory(notify: () => void) {
+    thermalSubscribers.add(notify);
+    if (!recordingThermalHistory) {
+        recordingThermalHistory = true;
+        function syncCadence() {
+            const interval = getSnapshot()?.intervalMs;
+            if (interval === undefined || interval === thermalInterval) return;
+            clearTimeout(thermalTimer);
+            if (thermalInterval === undefined) recordThermalHistory();
+            else thermalTimer = setTimeout(recordThermalHistory, interval);
+            thermalInterval = interval;
+        }
+        // Keep sampling across navigation, using the same connection as the metric cards.
+        subscribe(syncCadence);
+        syncCadence();
+    }
+    return () => { thermalSubscribers.delete(notify); };
+}
+
+export function useDesktopThermalHistory() {
+    return useSyncExternalStore(subscribeThermalHistory, () => thermalHistory);
+}
 const formatGiB = (bytes: number) => `${(bytes / 1024 ** 3).toFixed(1)} GiB`;
 
 export function useMetrics() {

@@ -11,6 +11,8 @@ pub use thermal_berry_core::db;
 #[cfg(not(target_os = "linux"))]
 mod desktop_uninstall;
 mod lifecycle;
+#[cfg(target_os = "macos")]
+mod macos_sensors;
 mod metrics;
 #[cfg(target_os = "linux")]
 pub mod monitor;
