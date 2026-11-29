@@ -23,7 +23,6 @@ extern "C" {
     static mach_task_self_: u32;
 }
 
-// AppleSMC structured method ABI, shared by Intel and Apple Silicon.
 #[repr(C)]
 #[derive(Default)]
 struct SmcRequest {
@@ -49,7 +48,6 @@ struct Smc(u32);
 
 impl Smc {
     fn open() -> Result<Self, Option<i32>> {
-        // Matching service consumes the dictionary. Release the owned service after opening it.
         unsafe {
             let matching = IOServiceMatching(c"AppleSMC".as_ptr());
             if matching.is_null() {
@@ -72,7 +70,6 @@ impl Smc {
     fn call(&self, input: &SmcRequest) -> Option<SmcRequest> {
         let mut output = SmcRequest::default();
         let mut size = REQUEST_SIZE;
-        // Both buffers are initialized and have the exact size of the private ABI.
         let result = unsafe {
             IOConnectCallStructMethod(self.0, 2, input, REQUEST_SIZE, &mut output, &mut size)
         };
@@ -103,7 +100,6 @@ impl Smc {
 
 impl Drop for Smc {
     fn drop(&mut self) {
-        // This object owns the connection returned by IOServiceOpen.
         unsafe { IOServiceClose(self.0) };
     }
 }
@@ -128,7 +124,6 @@ fn decode(data_type: [u8; 4], bytes: &[u8; 32]) -> Option<f32> {
 
 pub(crate) fn read() -> Result<(Vec<Temperature>, Vec<FanSpeed>), Option<i32>> {
     let smc = Smc::open()?;
-    // Probe only known thermal keys. The available subset depends on the model.
     let temperatures = [
         (
             "cpu",
