@@ -64,7 +64,7 @@ pub(crate) struct HardwareModel {
     pub model: String,
 }
 
-#[cfg(target_os = "windows")]
+#[cfg(any(target_os = "windows", target_os = "macos"))]
 #[derive(Clone, Serialize)]
 pub(crate) struct FanSpeed {
     pub id: String,
@@ -84,9 +84,9 @@ pub struct MetricsSnapshot {
     gpu_fan_speeds: Vec<FanSpeed>,
     #[cfg(target_os = "windows")]
     thermal_zones: Reading<Vec<Temperature>>,
-    #[cfg(target_os = "windows")]
+    #[cfg(any(target_os = "windows", target_os = "macos"))]
     fan_speeds: Reading<Vec<FanSpeed>>,
-    #[cfg(target_os = "windows")]
+    #[cfg(any(target_os = "windows", target_os = "macos"))]
     hardware_expires_ms: Option<u64>,
     #[cfg(target_os = "windows")]
     hardware_model: Option<HardwareModel>,
@@ -103,7 +103,11 @@ impl Default for MetricsSnapshot {
             temperatures: Reading {
                 value: None,
                 timestamp_ms: None,
-                status: if cfg!(any(target_os = "linux", target_os = "windows")) {
+                status: if cfg!(any(
+                    target_os = "linux",
+                    target_os = "windows",
+                    target_os = "macos"
+                )) {
                     ReadingStatus::Pending
                 } else {
                     ReadingStatus::Unavailable
@@ -118,13 +122,13 @@ impl Default for MetricsSnapshot {
                 status: ReadingStatus::Pending,
                 timestamp_ms: None,
             },
-            #[cfg(target_os = "windows")]
+            #[cfg(any(target_os = "windows", target_os = "macos"))]
             fan_speeds: Reading {
                 value: None,
                 status: ReadingStatus::Pending,
                 timestamp_ms: None,
             },
-            #[cfg(target_os = "windows")]
+            #[cfg(any(target_os = "windows", target_os = "macos"))]
             hardware_expires_ms: None,
             #[cfg(target_os = "windows")]
             hardware_model: None,
@@ -145,7 +149,7 @@ enum WorkerSignal {
 
 pub struct MetricsWorker {
     system: mpsc::Sender<WorkerSignal>,
-    #[cfg(target_os = "windows")]
+    #[cfg(any(target_os = "windows", target_os = "macos"))]
     temperatures: mpsc::Sender<WorkerSignal>,
     #[cfg(target_os = "windows")]
     hardware: mpsc::Sender<WorkerSignal>,
@@ -154,7 +158,7 @@ pub struct MetricsWorker {
 impl MetricsWorker {
     pub fn stop(&self) {
         let _ = self.system.send(WorkerSignal::Stop);
-        #[cfg(target_os = "windows")]
+        #[cfg(any(target_os = "windows", target_os = "macos"))]
         let _ = self.temperatures.send(WorkerSignal::Stop);
         #[cfg(target_os = "windows")]
         let _ = self.hardware.send(WorkerSignal::Stop);
@@ -163,7 +167,7 @@ impl MetricsWorker {
     #[cfg(not(target_os = "linux"))]
     pub fn refresh(&self) {
         let _ = self.system.send(WorkerSignal::Refresh);
-        #[cfg(target_os = "windows")]
+        #[cfg(any(target_os = "windows", target_os = "macos"))]
         let _ = self.temperatures.send(WorkerSignal::Refresh);
         #[cfg(target_os = "windows")]
         let _ = self.hardware.send(WorkerSignal::Refresh);
@@ -198,6 +202,8 @@ fn publish(app: &AppHandle, change: impl FnOnce(&mut MetricsSnapshot)) {
 pub fn spawn(app: AppHandle) -> MetricsWorker {
     #[cfg(target_os = "windows")]
     let temperatures = spawn_windows_temperatures(app.clone());
+    #[cfg(target_os = "macos")]
+    let temperatures = spawn_macos_temperatures(app.clone());
     #[cfg(target_os = "windows")]
     let hardware = spawn_windows_hardware(app.clone());
     let (stop, stopped) = mpsc::channel();
@@ -274,11 +280,55 @@ pub fn spawn(app: AppHandle) -> MetricsWorker {
     });
     MetricsWorker {
         system: stop,
-        #[cfg(target_os = "windows")]
+        #[cfg(any(target_os = "windows", target_os = "macos"))]
         temperatures,
         #[cfg(target_os = "windows")]
         hardware,
     }
+}
+
+#[cfg(target_os = "macos")]
+fn spawn_macos_temperatures(app: AppHandle) -> mpsc::Sender<WorkerSignal> {
+    use crate::preferences::desktop::{get_preferences, DesktopPreferences};
+
+    let (stop, stopped) = mpsc::channel();
+    std::thread::spawn(move || {
+        let mut previous_error = None;
+        loop {
+            let preferences = get_preferences(app.state::<DesktopPreferences>());
+            let interval = Duration::from_secs(preferences.update_interval_secs);
+            let readings = crate::macos_sensors::read();
+            let error = readings.as_ref().err().copied();
+            if let Some(Some(code)) = error.filter(|error| Some(*error) != previous_error) {
+                eprintln!("thermal-berry: AppleSMC read access unavailable ({code:#x})");
+            }
+            previous_error = error;
+            let (temperatures, fans) = readings.unwrap_or_default();
+            let timestamp = now_ms();
+            publish(&app, |snapshot| {
+                fn available_or_unavailable<T>(values: Vec<T>, timestamp: u64) -> Reading<Vec<T>> {
+                    if values.is_empty() {
+                        Reading {
+                            status: ReadingStatus::Unavailable,
+                            timestamp_ms: Some(timestamp),
+                            value: None,
+                        }
+                    } else {
+                        Reading::sampled(Some(values), timestamp)
+                    }
+                }
+
+                snapshot.temperatures = available_or_unavailable(temperatures, timestamp);
+                snapshot.fan_speeds = available_or_unavailable(fans, timestamp);
+                snapshot.temperature_expires_ms = Some(reading_expiry(timestamp, interval));
+                snapshot.hardware_expires_ms = snapshot.temperature_expires_ms;
+            });
+            if should_stop(&stopped, interval) {
+                break;
+            }
+        }
+    });
+    stop
 }
 
 #[cfg(target_os = "windows")]
@@ -424,7 +474,7 @@ fn publish_temperatures(
     });
 }
 
-#[cfg(any(target_os = "linux", target_os = "windows"))]
+#[cfg(any(target_os = "linux", target_os = "windows", target_os = "macos"))]
 fn reading_expiry(timestamp: u64, interval: Duration) -> u64 {
     timestamp.saturating_add((interval.as_millis() as u64 * 5 / 2).max(5000))
 }

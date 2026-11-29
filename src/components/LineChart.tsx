@@ -1,7 +1,7 @@
 import {useMemo} from "react";
 import {buildHistoryPath, HISTORY_CHART_HEIGHT, HISTORY_CHART_WIDTH, type HistoryPoint} from "../lib/chart";
 
-export function LineChart({label, series, endMs, min, max, spanSecs, formatValue}: {
+export function LineChart({label, series, endMs, min, max, spanSecs, formatValue, unavailable}: {
     label: string;
     series: HistoryPoint[];
     endMs: number;
@@ -9,17 +9,19 @@ export function LineChart({label, series, endMs, min, max, spanSecs, formatValue
     max: number;
     spanSecs: number;
     formatValue?: (v: number) => string;
+    unavailable?: boolean;
 }) {
     const {path, lastValue} = useMemo(
         () => buildHistoryPath(series, endMs, spanSecs, min, max),
         [series, endMs, spanSecs, min, max],
     );
     const lastLabel = lastValue === null ? null : formatValue?.(lastValue) ?? String(lastValue);
+    const emptyLabel = unavailable ? "Not available" : "Waiting for data";
     const axisLabels = [`${spanSecs}s`, `${Math.round(spanSecs * 2 / 3)}s`, `${Math.round(spanSecs / 3)}s`, "Latest"];
 
     return (
         <div className="relative h-32 w-full overflow-hidden" role="img"
-             aria-label={`${label}. ${lastLabel === null ? "Waiting for data" : `Latest available value: ${lastLabel}. Window: ${spanSecs} seconds`}`}>
+             aria-label={`${label}. ${lastLabel === null ? emptyLabel : `Latest available value: ${lastLabel}. Window: ${spanSecs} seconds`}`}>
             <div className="absolute inset-0 flex flex-col justify-between py-2" aria-hidden="true">
                 {[0, 1, 2, 3].map((line) => (
                     <div key={line} className="border-t border-border/70"/>
@@ -44,7 +46,7 @@ export function LineChart({label, series, endMs, min, max, spanSecs, formatValue
             </svg>
             {lastValue === null && (
                 <p className="absolute inset-0 flex items-center justify-center text-xs text-muted-foreground">
-                    Waiting for data…
+                    {emptyLabel}{!unavailable && "…"}
                 </p>
             )}
             {lastLabel !== null && (

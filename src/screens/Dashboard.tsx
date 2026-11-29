@@ -1,9 +1,9 @@
 import {memo, useMemo} from "react";
 import {Check, Cpu, Fan, Thermometer} from "lucide-react";
 import {Card, PageHeader, StatusPill} from "../components/ui";
-import {LineChart} from "../components/LineChart";
+import {ThermalCharts} from "../components/ThermalCharts";
 import {useTelemetry, useTelemetryHistory} from "../lib/telemetry";
-import {formatTemp, useConfig, useDevice} from "../lib/app-context";
+import {useConfig, useDevice} from "../lib/app-context";
 import {cn} from "../lib/utils";
 import {SystemMetricCards} from "../components/SystemMetricCards";
 import {currentTemperatures, useMetrics} from "../lib/metrics";
@@ -96,46 +96,7 @@ const DashboardCharts = memo(function DashboardCharts({spanSecs, unit}: {spanSec
         }),
     }), [history]);
 
-    return (
-        <div className="grid gap-4 lg:grid-cols-2">
-            <Card className="p-5">
-                <div className="mb-5 flex items-start justify-between">
-                    <div>
-                        <h2 className="text-sm font-semibold">Temperature</h2>
-                        <p className="mt-1 text-xs text-muted-foreground">
-                            Max across sensors · last {Math.round(spanSecs / 60)} min
-                        </p>
-                    </div>
-                </div>
-                <LineChart
-                    label="Temperature history"
-                    series={temperatureSeries}
-                    endMs={endMs}
-                    min={30}
-                    max={90}
-                    spanSecs={spanSecs}
-                    formatValue={(v) => formatTemp(v, unit)}
-                />
-            </Card>
-            <Card className="p-5">
-                <div className="mb-5 flex items-start justify-between">
-                    <div>
-                        <h2 className="text-sm font-semibold">Fans</h2>
-                        <p className="mt-1 text-xs text-muted-foreground">Combined average</p>
-                    </div>
-                </div>
-                <LineChart
-                    label="Fan speed history"
-                    series={fanSeries}
-                    endMs={endMs}
-                    min={0}
-                    max={6000}
-                    spanSecs={spanSecs}
-                    formatValue={(v) => `${Math.round(v).toLocaleString()} RPM`}
-                />
-            </Card>
-        </div>
-    );
+    return <ThermalCharts {...{temperatureSeries, fanSeries, endMs, spanSecs, unit}}/>;
 });
 
 export function Dashboard() {
