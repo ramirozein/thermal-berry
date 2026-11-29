@@ -40,7 +40,8 @@ sign=(gpg --batch --local-user "$actual" --digest-algo SHA256)
 
 mkdir -p signed "pages/apt/pool/main/t/thermal-berry/${version#v}" pages/apt/dists/stable/main/binary-amd64
 cp packages/thermal-berry-linux/*.AppImage packages/thermal-berry-linux/*.rpm \
-   packages/thermal-berry-windows/*-setup.exe packages/thermal-berry-macos/*.dmg signed/
+   packages/thermal-berry-windows/*_x64-setup.exe \
+   packages/thermal-berry-windows-arm64/*_arm64-setup.exe packages/thermal-berry-macos/*.dmg signed/
 grep -Fxq 'readonly EMBEDDED_RELEASE_KEYRING=""' install.sh
 embedded_keyring=$(base64 --wrap=0 release-keyring.gpg)
 sed "s|^readonly EMBEDDED_RELEASE_KEYRING=\"\"$|readonly EMBEDDED_RELEASE_KEYRING=\"$embedded_keyring\"|" \

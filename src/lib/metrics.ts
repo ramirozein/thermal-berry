@@ -38,7 +38,6 @@ export function createMetricsStore(
     readSnapshot: () => Promise<MetricsSnapshot>,
 ) {
     let snapshot: MetricsSnapshot | null = null;
-    // A connected listener keeps the cache current between visits to the dashboard.
     let connectingOrListening = false;
     let retryTimer: ReturnType<typeof setTimeout> | undefined;
     const subscribers = new Set<() => void>();

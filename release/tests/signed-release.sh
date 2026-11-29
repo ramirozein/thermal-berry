@@ -31,18 +31,21 @@ for argument in --public-key v1.2.0; do
     [[ ! -s public.out && ! -e release-keyring.gpg ]]
 done
 
-mkdir -p demo/DEBIAN packages/thermal-berry-{linux,windows,macos}
+mkdir -p demo/DEBIAN packages/thermal-berry-{linux,windows,windows-arm64,macos}
 printf '%s\n' 'Package: thermal-berry' 'Version: 1.2.0' 'Architecture: amd64' \
     'Maintainer: Fixture <fixture@example.invalid>' 'Description: Synthetic test package' > demo/DEBIAN/control
 dpkg-deb --build --root-owner-group demo packages/thermal-berry-linux/thermal-berry_1.2.0_amd64.deb
 printf 'replacement\n' > packages/thermal-berry-linux/fixture.AppImage
 touch packages/thermal-berry-linux/{Z-order.AppImage,fixture.rpm} \
-    packages/thermal-berry-windows/fixture-setup.exe packages/thermal-berry-macos/fixture.dmg
+    packages/thermal-berry-windows/fixture_x64-setup.exe \
+    packages/thermal-berry-windows-arm64/fixture_arm64-setup.exe packages/thermal-berry-macos/fixture.dmg
 cp "$root/install.sh" .
 bash "$signer" v1.2.0
 
 (
     cd signed
+    test -f fixture_x64-setup.exe
+    test -f fixture_arm64-setup.exe
     {
         printf '# Product: thermal-berry\n# Version: v1.2.0\n'
         sha512sum -- *.AppImage *.rpm *-setup.exe *.dmg install.sh

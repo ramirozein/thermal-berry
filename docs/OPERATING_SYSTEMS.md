@@ -5,7 +5,7 @@ Thermal Berry reads the sensors exposed by the installed kernel or Windows drive
 | Platform | Packages |
 | --- | --- |
 | Linux x86-64 | APT repository for Debian and Ubuntu, AppImage, DEB, and RPM |
-| Windows | NSIS installer (`.exe`) |
+| Windows 11 x64 and ARM64 | Architecture-specific NSIS installers (`_x64-setup.exe` and `_arm64-setup.exe`) |
 | macOS | Universal disk image (`.dmg`) for Intel and Apple Silicon |
 
 ## Thermal compatibility
